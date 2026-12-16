@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Callas Studio — POS & Document Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #FFF7FA;
+      color: #654A55;
+    }
+    .font-serif-brand {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+      #a4-document {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation & Brand Switcher -->
+  <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#F0D8E1] shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div id="nav-logo-box" class="w-10 h-10 rounded-2xl bg-[#FCEEF2] border border-[#E8C5D1] flex items-center justify-center overflow-hidden shadow-xs"></div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-serif-brand font-bold text-xl leading-none text-[#654A55]">Callas Studio POS</h1>
+            <span id="cloud-status-pill" onclick="manualCloudPull()" title="Click to sync latest from cloud" class="cursor-pointer px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+              ↻ Connecting...
+            </span>
+          </div>
+          <p class="text-[11px] text-[#8E6F7C]">Quotation • Invoice • Receipt • Delivery Order</p>
+        </div>
+      </div>
+
+      <!-- Dual Brand Switcher Pill -->
+      <div class="flex items-center bg-[#FCEEF2] p-1 rounded-2xl border border-[#E8C5D1]">
+        <button type="button" id="btn-brand-littlethings" onclick="switchBrand('littlethings')"
+          class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#B8798D] text-white shadow-xs">
+          littlethingsbycallas (60%)
+        </button>
+        <button type="button" id="btn-brand-callasdesign" onclick="switchBrand('callasdesign')"
+          class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all text-[#654A55] hover:bg-white/60">
+          CALLAS DESIGN (50%)
+        </button>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="toggleInventoryModal(true)"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-[#FCEEF2] text-[#654A55] border border-[#E8C5D1] transition flex items-center gap-1.5 shadow-sm">
+          <span>📦</span>
+          <span>Inventory (<span id="inventory-count">0</span>)</span>
+        </button>
+
+        <button type="button" onclick="toggleHistoryModal(true)"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-[#FCEEF2] text-[#654A55] border border-[#E8C5D1] transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-4 h-4 text-[#B8798D]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>Saved Docs (<span id="history-count">0</span>)</span>
+        </button>
+
+        <button type="button" onclick="toggleBackupModal(true)"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-[#FCEEF2] text-[#654A55] border border-[#E8C5D1] transition flex items-center gap-1.5 shadow-sm" title="Cloud Sync & JSON Backup">
+          <span>☁️</span>
+          <span class="hidden sm:inline">Sync / Backup</span>
+        </button>
+
+        <div class="relative inline-block">
+          <button type="button" onclick="toggleWhatsAppMenu()"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#EBF9F1] hover:bg-[#D8F3E5] text-[#246A46] border border-[#B7E4CC] transition flex items-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/></svg>
+            <span>WhatsApp ▾</span>
+          </button>
+          <div id="whatsapp-dropdown" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-[#F0D8E1] p-1.5 z-50 text-xs">
+            <button type="button" onclick="copyWhatsAppSummary(); toggleWhatsAppMenu(false);" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FCEEF2] text-[#654A55] font-semibold flex items-center gap-2">
+              <span>📄</span> Copy Document & Payment Summary
+            </button>
+            <button type="button" onclick="copyWhatsAppAskDetails('en'); toggleWhatsAppMenu(false);" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FCEEF2] text-[#654A55] font-semibold flex items-center gap-2">
+              <span>💬</span> Ask Customer Details (English)
+            </button>
+            <button type="button" onclick="copyWhatsAppAskDetails('bm'); toggleWhatsAppMenu(false);" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FCEEF2] text-[#654A55] font-semibold flex items-center gap-2">
+              <span>🇲🇾</span> Minta Detail Customer (BM)
+            </button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-save-increment" onclick="saveAndIncrement()"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#FCEEF2] hover:bg-[#F4DFE7] text-[#654A55] border border-[#DCAAB9] transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-4 h-4 text-[#B8798D]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+          <span>Save & Next No. (+1)</span>
+        </button>
+
+        <button type="button" onclick="window.print()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-[#B8798D] hover:bg-[#A36579] text-white transition flex items-center gap-1.5 shadow-md">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          <span>Print / PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+
+    <!-- LEFT COLUMN: EDITOR CONTROLS -->
+    <section class="no-print lg:col-span-5 space-y-4">
+
+      <!-- 1. Document Type Tabs -->
+      <div class="bg-white rounded-3xl p-4 border border-[#F0D8E1] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#B8798D]">1. Document Type</span>
+          <button type="button" onclick="toggleSerialSettings()" class="text-[11px] font-semibold text-[#8E6F7C] hover:text-[#654A55] underline">
+            Serial Settings ⚙️
+          </button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" id="tab-doc-QUOTATION" onclick="switchDocType('QUOTATION', true)"
+            class="py-2.5 px-2 rounded-2xl text-xs font-bold border transition text-center bg-[#B8798D] text-white border-[#B8798D] shadow-xs">
+            Quotation
+          </button>
+          <button type="button" id="tab-doc-INVOICE" onclick="switchDocType('INVOICE', true)"
+            class="py-2.5 px-2 rounded-2xl text-xs font-bold border transition text-center bg-[#FFF9FB] text-[#654A55] border-[#E8C5D1] hover:bg-[#FCEEF2]">
+            Invoice
+          </button>
+          <button type="button" id="tab-doc-RECEIPT" onclick="switchDocType('RECEIPT', true)"
+            class="py-2.5 px-2 rounded-2xl text-xs font-bold border transition text-center bg-[#FFF9FB] text-[#654A55] border-[#E8C5D1] hover:bg-[#FCEEF2]">
+            Receipt
+          </button>
+          <button type="button" id="tab-doc-DELIVERY ORDER" onclick="switchDocType('DELIVERY ORDER', true)"
+            class="py-2.5 px-2 rounded-2xl text-xs font-bold border transition text-center bg-[#FFF9FB] text-[#654A55] border-[#E8C5D1] hover:bg-[#FCEEF2]">
+            Delivery Order
+          </button>
+        </div>
+
+        <!-- Collapsible Serial Number Settings -->
+        <div id="serial-settings-panel" class="hidden pt-3 border-t border-[#F0D8E1] space-y-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[#654A55]">Separate Serial Numbers per Brand?</span>
+            <input type="checkbox" id="chk-separate-brand-serial" onchange="toggleSeparateBrandSerial(this.checked)" class="rounded accent-[#B8798D] w-4 h-4">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Next Quotation #</label>
+              <input type="number" id="seq-QUOTATION" min="1" onchange="updateSequenceManual('QUOTATION', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+            </div>
+            <div>
+              <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Next Invoice #</label>
+              <input type="number" id="seq-INVOICE" min="1" onchange="updateSequenceManual('INVOICE', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+            </div>
+            <div>
+              <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Next Receipt #</label>
+              <input type="number" id="seq-RECEIPT" min="1" onchange="updateSequenceManual('RECEIPT', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+            </div>
+            <div>
+              <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Next DO #</label>
+              <input type="number" id="seq-DELIVERY ORDER" min="1" onchange="updateSequenceManual('DELIVERY ORDER', this.value)"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Brand & Logo Customization -->
+      <div class="bg-white rounded-3xl p-4 border border-[#F0D8E1] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#B8798D]">2. Brand Header & Logo</span>
+          <div class="flex items-center gap-1.5">
+            <label class="cursor-pointer px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[#FCEEF2] hover:bg-[#F4DFE7] text-[#654A55] border border-[#E8C5D1]">
+              Upload PNG Logo
+              <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event)">
+            </label>
+            <button type="button" id="btn-reset-logo" onclick="resetDefaultLogo()" class="hidden px-2 py-1 rounded-xl text-[11px] font-semibold bg-white text-rose-500 border border-rose-200">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Brand Title</label>
+            <input type="text" id="input-brand-title" oninput="updateBrandOverride('name', this.value)"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Subtitle / Tagline</label>
+            <input type="text" id="input-brand-tagline" oninput="updateBrandOverride('tagline', this.value)"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Contact & Social Line</label>
+            <input type="text" id="input-brand-contact" oninput="updateBrandOverride('contact', this.value)"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Document & Customer Details -->
+      <div class="bg-white rounded-3xl p-4 border border-[#F0D8E1] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#B8798D]">3. Customer & Event Details</span>
+          <button type="button" onclick="clearCustomerForm()" class="text-[11px] font-semibold text-[#8E6F7C] hover:text-rose-500">
+            Clear Form
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Document No. (Auto)</label>
+            <div class="flex gap-1">
+              <input type="text" id="input-doc-no" oninput="renderPreview()"
+                class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] font-bold text-[#654A55] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+              <button type="button" onclick="refreshCurrentSerial()" title="Reset to next auto serial"
+                class="px-2.5 rounded-xl bg-[#FCEEF2] hover:bg-[#F4DFE7] text-[#654A55] border border-[#E8C5D1] font-bold">
+                ↻
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Document Date</label>
+            <input type="date" id="input-doc-date" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Customer / Company Name</label>
+            <input type="text" id="input-cust-name" placeholder="e.g. NURUL AISYAH / LANDAS MIRI" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Contact No.</label>
+            <input type="text" id="input-cust-phone" placeholder="e.g. 012-345 6789" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Event Date</label>
+            <input type="date" id="input-event-date" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Delivery / Pickup Date</label>
+            <input type="date" id="input-delivery-date" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+
+          <div class="col-span-2">
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Delivery Address / Venue</label>
+            <input type="text" id="input-delivery-address" placeholder="e.g. WISMA PELITA TUNKU, MIRI / SELF PICKUP" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Order Items Table Editor -->
+      <div class="bg-white rounded-3xl p-4 border border-[#F0D8E1] shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#B8798D]">4. Order Details / Items</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="toggleInventoryModal(true)"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white hover:bg-[#FCEEF2] text-[#B8798D] border border-[#E8C5D1] transition">
+              ⚙️ Manage Inventory
+            </button>
+            <button type="button" onclick="addItemRow()"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#FCEEF2] hover:bg-[#F4DFE7] text-[#654A55] border border-[#DCAAB9] transition">
+              + Blank Row
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Pick from Inventory Dropdown -->
+        <div class="flex gap-2 items-center bg-[#FFF9FB] p-2 rounded-2xl border border-[#E8C5D1]">
+          <select id="quick-pick-inventory" onchange="quickAddFromInventory(this.value); this.value='';"
+            class="flex-1 text-xs bg-white border border-[#E8C5D1] rounded-xl px-3 py-2 text-[#654A55] font-medium focus:outline-none focus:border-[#B8798D]">
+            <option value="">⚡ Quick Pick Item from Inventory...</option>
+          </select>
+        </div>
+
+        <div id="items-editor-list" class="space-y-2.5">
+          <!-- Dynamic item rows injected here -->
+        </div>
+      </div>
+
+      <!-- 5. Pricing, Payment & Status Controls -->
+      <div id="editor-financial-card" class="bg-white rounded-3xl p-4 border border-[#F0D8E1] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#B8798D]">5. Payment Summary & Status</span>
+          <span id="badge-deposit-rule" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FCEEF2] text-[#B8798D] border border-[#E8C5D1]">
+            60% Deposit / 40% Balance
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Discount (%)</label>
+            <input type="number" id="input-discount-pct" value="0" min="0" max="100" step="0.5" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div id="wrap-amount-paid">
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Amount Paid (RM)</label>
+            <div class="flex gap-1">
+              <input type="number" id="input-amount-paid" value="0" min="0" step="0.01" oninput="renderPreview()"
+                class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+            </div>
+          </div>
+          <div id="wrap-quick-pay" class="flex items-end gap-1.5">
+            <button type="button" id="btn-quick-depo" onclick="setBrandDepositPreset()"
+              class="flex-1 py-2 px-2 rounded-xl text-[11px] font-semibold bg-[#FCEEF2] hover:bg-[#F4DFE7] text-[#654A55] border border-[#E8C5D1]">
+              60% Depo
+            </button>
+            <button type="button" onclick="setPaidPreset(1.0)"
+              class="flex-1 py-2 px-2 rounded-xl text-[11px] font-semibold bg-[#FCEEF2] hover:bg-[#F4DFE7] text-[#654A55] border border-[#E8C5D1]">
+              Full Paid
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+          <div id="wrap-validity">
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Quotation Validity</label>
+            <input type="text" id="input-validity" value="7 Days from Quotation Date" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div id="wrap-status" class="sm:col-span-1">
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Document Status</label>
+            <input type="text" id="input-status" value="Pending Customer Confirmation" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. Bank Information, Terms & Notes -->
+      <div class="bg-white rounded-3xl p-4 border border-[#F0D8E1] shadow-sm space-y-3 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#B8798D]">6. Bank Info, T&C & Notes</span>
+          <button type="button" onclick="resetDefaultTerms()" class="text-[11px] font-semibold text-[#8E6F7C] hover:text-[#654A55] underline">
+            Reset Default T&C
+          </button>
+        </div>
+
+        <div id="editor-bank-fields" class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Account Holder</label>
+            <input type="text" id="input-bank-holder" value="TETUAN BRJ ENTERPRISE" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Bank Name</label>
+            <input type="text" id="input-bank-name" value="Bank Islam" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Account Number</label>
+            <input type="text" id="input-bank-acc" value="11022010047565" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#654A55] mb-1">QR Payment</label>
+            <input type="text" id="input-bank-qr" value="Request on WhatsApp" oninput="renderPreview()"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB]">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Terms & Conditions (1 per line)</label>
+          <textarea id="input-terms" rows="4" oninput="renderPreview()"
+            class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D] leading-relaxed"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-[#654A55] mb-1">Notes / Special Requests</label>
+          <textarea id="input-notes" rows="2" placeholder="Optional remarks, delivery instructions, or customization notes..." oninput="renderPreview()"
+            class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]"></textarea>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT COLUMN: LIVE A4 DOCUMENT PREVIEW -->
+    <section id="print-area-wrapper" class="lg:col-span-7 flex flex-col items-center">
+      <div class="no-print w-full flex items-center justify-between mb-2 px-1">
+        <span class="text-xs font-semibold text-[#8E6F7C]">Live A4 Print Preview</span>
+        <span class="text-[11px] text-[#B8798D] font-medium">Tip: Click "Print / PDF" and choose "Save as PDF"</span>
+      </div>
+
+      <!-- A4 Sheet Container -->
+      <div id="a4-document" class="w-full max-w-[794px] bg-white rounded-2xl shadow-xl border border-[#F0D8E1] p-6 sm:p-9 text-[#654A55] relative overflow-hidden">
+
+        <!-- Watermark Stamp for Receipt / Paid -->
+        <div id="paid-stamp-badge" class="hidden absolute top-14 right-8 rotate-[-10deg] border-2 border-emerald-500/70 text-emerald-600/80 font-extrabold text-sm tracking-widest px-3 py-1 rounded-lg uppercase pointer-events-none">
+          PAID IN FULL
+        </div>
+
+        <!-- Document Header (Logo + Brand Name + Contact) -->
+        <div class="text-center pb-4 border-b border-[#F0D8E1]">
+          <div id="preview-logo-container" class="w-16 h-16 mx-auto mb-2 flex items-center justify-center"></div>
+          <h2 id="prev-brand-name" class="font-serif-brand font-bold text-3xl tracking-tight text-[#654A55]">littlethingsbycallas</h2>
+          <p id="prev-brand-tagline" class="text-[11px] font-medium text-[#B8798D] tracking-wide mt-0.5">Wedding & Event Essentials</p>
+          <p id="prev-brand-contact" class="text-[10.5px] text-[#8A6A76] mt-1">014-8711077 | callasdesignstudio@gmail.com | tiktok: @littlethingsbycallas</p>
+          <div class="mt-3">
+            <span id="prev-doc-title" class="font-serif-brand font-bold text-xl tracking-[0.28em] text-[#B8798D] uppercase">Q U O T A T I O N</span>
+          </div>
+        </div>
+
+        <!-- Section 1: Document & Customer Details -->
+        <div class="mt-4 border border-[#E5C9D3] rounded-lg overflow-hidden text-xs">
+          <div id="prev-sec1-header" class="bg-[#DCAAB9] text-[#654A55] font-bold px-3 py-1.5 text-[11px] tracking-wide uppercase">
+            QUOTATION & CUSTOMER DETAILS
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div id="prev-lbl-doc-no" class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Quotation No.</div>
+            <div id="prev-val-doc-no" class="col-span-3 px-3 py-1.5 font-bold text-[#40382F] border-r border-[#E5C9D3]">QT-0001</div>
+            <div id="prev-lbl-doc-date" class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Quotation Date</div>
+            <div id="prev-val-doc-date" class="col-span-3 px-3 py-1.5 text-[#40382F]">-</div>
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Customer Name</div>
+            <div id="prev-val-cust-name" class="col-span-3 px-3 py-1.5 text-[#40382F] font-medium border-r border-[#E5C9D3]">-</div>
+            <div class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Contact No.</div>
+            <div id="prev-val-cust-phone" class="col-span-3 px-3 py-1.5 text-[#40382F]">-</div>
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Event Date</div>
+            <div id="prev-val-event-date" class="col-span-3 px-3 py-1.5 text-[#40382F] border-r border-[#E5C9D3]">-</div>
+            <div class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Delivery Date</div>
+            <div id="prev-val-delivery-date" class="col-span-3 px-3 py-1.5 text-[#40382F]">-</div>
+          </div>
+          <div class="grid grid-cols-12">
+            <div class="col-span-3 bg-[#FFF9FB] px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Delivery Address</div>
+            <div id="prev-val-delivery-address" class="col-span-9 px-3 py-1.5 text-[#40382F]">-</div>
+          </div>
+        </div>
+
+        <!-- Section 2: Order Details Table -->
+        <div class="mt-4 border border-[#E5C9D3] rounded-lg overflow-hidden text-xs">
+          <div class="bg-[#DCAAB9] text-[#654A55] font-bold px-3 py-1.5 text-[11px] tracking-wide uppercase">
+            ORDER DETAILS
+          </div>
+          <table class="w-full border-collapse">
+            <thead>
+              <tr id="prev-items-thead-row" class="bg-[#F0D8E1] text-[#654A55] font-bold text-[11px] border-b border-[#E5C9D3]">
+                <!-- Populated dynamically -->
+              </tr>
+            </thead>
+            <tbody id="prev-items-tbody" class="divide-y divide-[#E5C9D3] text-[#40382F]">
+              <!-- Rows injected dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Section 3: Payment Summary (Hidden on Delivery Order) -->
+        <div id="prev-payment-summary-section" class="mt-4 border border-[#E5C9D3] rounded-lg overflow-hidden text-xs">
+          <div class="bg-[#DCAAB9] text-[#654A55] font-bold px-3 py-1.5 text-[11px] tracking-wide uppercase">
+            PAYMENT SUMMARY
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div class="col-span-7 px-3 py-1.5 font-medium border-r border-[#E5C9D3]">Subtotal</div>
+            <div id="prev-subtotal" class="col-span-5 px-3 py-1.5 text-right bg-[#FCEEF2] font-medium">RM 0.00</div>
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div id="prev-discount-label" class="col-span-7 px-3 py-1.5 font-medium border-r border-[#E5C9D3]">Discount (0%)</div>
+            <div id="prev-discount-amt" class="col-span-5 px-3 py-1.5 text-right bg-[#FFF1F5]">RM 0.00</div>
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3] bg-[#F4DFE7] font-bold">
+            <div class="col-span-7 px-3 py-1.5 border-r border-[#E5C9D3]">Grand Total</div>
+            <div id="prev-grand-total" class="col-span-5 px-3 py-1.5 text-right">RM 0.00</div>
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div id="prev-deposit-label" class="col-span-7 px-3 py-1.5 font-semibold border-r border-[#E5C9D3]">60% Deposit Required</div>
+            <div id="prev-deposit" class="col-span-5 px-3 py-1.5 text-right bg-[#FCEEF2]">RM 0.00</div>
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div id="prev-balance-label" class="col-span-7 px-3 py-1.5 font-medium border-r border-[#E5C9D3]">40% Remaining Balance</div>
+            <div id="prev-balance-40" class="col-span-5 px-3 py-1.5 text-right bg-[#FFF1F5]">RM 0.00</div>
+          </div>
+
+          <!-- Quotation Validity Row (Only on Quotation) -->
+          <div id="prev-row-validity" class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div class="col-span-7 px-3 py-1.5 font-semibold border-r border-[#E5C9D3]">Quotation Validity</div>
+            <div id="prev-validity-val" class="col-span-5 px-3 py-1.5 text-right bg-[#FFF9FB] font-medium">7 Days from Quotation Date</div>
+          </div>
+
+          <!-- Amount Paid & Outstanding (Invoice / Receipt) -->
+          <div id="prev-row-paid" class="hidden grid-cols-12 border-b border-[#E5C9D3]">
+            <div class="col-span-7 px-3 py-1.5 font-semibold border-r border-[#E5C9D3]">Amount Paid</div>
+            <div id="prev-amount-paid" class="col-span-5 px-3 py-1.5 text-right bg-[#FFF1F5] font-semibold">RM 0.00</div>
+          </div>
+          <div id="prev-row-outstanding" class="hidden grid-cols-12 border-b border-[#E5C9D3] bg-[#F4DFE7] font-bold">
+            <div class="col-span-7 px-3 py-1.5 border-r border-[#E5C9D3]">Outstanding Balance</div>
+            <div id="prev-outstanding" class="col-span-5 px-3 py-1.5 text-right">RM 0.00</div>
+          </div>
+
+          <!-- Status Row -->
+          <div class="grid grid-cols-12">
+            <div class="col-span-7 px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Status</div>
+            <div id="prev-status-val" class="col-span-5 px-3 py-1.5 text-right font-bold text-[#B8798D]">Pending Customer Confirmation</div>
+          </div>
+        </div>
+
+        <!-- Section 4: Terms & Conditions -->
+        <div class="mt-4 border border-[#E5C9D3] rounded-lg overflow-hidden text-xs">
+          <div id="prev-terms-header" class="bg-[#DCAAB9] text-[#654A55] font-bold px-3 py-1.5 text-[11px] tracking-wide uppercase">
+            QUOTATION TERMS & CONDITIONS
+          </div>
+          <div id="prev-terms-list" class="bg-[#FFF9FB] px-3 py-2 space-y-1 text-[11px] leading-snug">
+            <!-- Terms injected here -->
+          </div>
+        </div>
+
+        <!-- Section 5A: Payment Information -->
+        <div id="prev-bank-section" class="mt-4 border border-[#E5C9D3] rounded-lg overflow-hidden text-xs">
+          <div class="bg-[#DCAAB9] text-[#654A55] font-bold px-3 py-1.5 text-[11px] tracking-wide uppercase">
+            PAYMENT INFORMATION
+          </div>
+          <div class="grid grid-cols-12 border-b border-[#E5C9D3]">
+            <div class="col-span-3 px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Account Holder</div>
+            <div id="prev-bank-holder" class="col-span-4 px-3 py-1.5 bg-[#FFF1F5] text-[#40382F] border-r border-[#E5C9D3]">TETUAN BRJ ENTERPRISE</div>
+            <div class="col-span-2 px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Bank Name</div>
+            <div id="prev-bank-name" class="col-span-3 px-3 py-1.5 bg-[#FFF1F5] text-[#40382F]">Bank Islam</div>
+          </div>
+          <div class="grid grid-cols-12">
+            <div class="col-span-3 px-3 py-1.5 font-bold border-r border-[#E5C9D3]">Account Number</div>
+            <div id="prev-bank-acc" class="col-span-4 px-3 py-1.5 bg-[#FFF1F5] text-[#40382F] font-semibold border-r border-[#E5C9D3]">11022010047565</div>
+            <div class="col-span-2 px-3 py-1.5 font-bold border-r border-[#E5C9D3]">QR Payment</div>
+            <div id="prev-bank-qr" class="col-span-3 px-3 py-1.5 bg-[#FFF1F5] text-[#40382F]">Request on WhatsApp</div>
+          </div>
+        </div>
+
+        <!-- Section 5B: Delivery Order Handover & Signatures -->
+        <div id="prev-do-signatures" class="hidden mt-4 border border-[#E5C9D3] rounded-lg overflow-hidden text-xs">
+          <div class="bg-[#DCAAB9] text-[#654A55] font-bold px-3 py-1.5 text-[11px] tracking-wide uppercase">
+            HANDOVER & ACKNOWLEDGEMENT SIGNATURES
+          </div>
+          <div class="grid grid-cols-3 divide-x divide-[#E5C9D3] bg-[#FFF9FB] text-center">
+            <div class="p-3 flex flex-col justify-between h-28">
+              <span class="font-bold text-[11px]">Prepared By</span>
+              <div class="border-t border-dashed border-[#B8798D] pt-1 text-[10px] text-[#8E6F7C]">Callas Studio Staff</div>
+            </div>
+            <div class="p-3 flex flex-col justify-between h-28">
+              <span class="font-bold text-[11px]">Delivered / Handed By</span>
+              <div class="border-t border-dashed border-[#B8798D] pt-1 text-[10px] text-[#8E6F7C]">Name & Date</div>
+            </div>
+            <div class="p-3 flex flex-col justify-between h-28">
+              <span class="font-bold text-[11px]">Received In Good Order By</span>
+              <div class="border-t border-dashed border-[#B8798D] pt-1 text-[10px] text-[#8E6F7C]">Customer Signature & IC/Date</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes & Footer Thank You -->
+        <div class="mt-4 pt-2 border-t border-[#F0D8E1] text-xs">
+          <div class="min-h-[34px]">
+            <span class="font-bold">Notes / Special Requests: </span>
+            <span id="prev-notes" class="text-[#40382F]"></span>
+          </div>
+          <p id="prev-footer-thanks" class="mt-4 text-center font-serif-brand font-bold text-sm text-[#B8798D]">
+            Thank you for trusting us to be part of your special day!
+          </p>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Saved History Drawer / Modal -->
+  <div id="history-modal" class="no-print hidden fixed inset-0 z-50 bg-[#654A55]/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col border border-[#F0D8E1] shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-[#FCEEF2] border-b border-[#F0D8E1] flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif-brand font-bold text-lg text-[#654A55]">Saved Documents History</h3>
+          <p class="text-xs text-[#8E6F7C]">Synced live across both of your devices via callas-design cloud.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="clearAllHistoryWithConfirm()" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200">
+            Clear All Docs
+          </button>
+          <button type="button" onclick="toggleHistoryModal(false)" class="w-8 h-8 rounded-full bg-white text-[#654A55] hover:bg-[#F0D8E1] font-bold flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- Search & Filter Bar -->
+      <div class="px-6 py-3 bg-[#FFF9FB] border-b border-[#F0D8E1] flex flex-wrap items-center gap-2 text-xs">
+        <input type="text" id="history-search-input" oninput="renderHistoryList()" placeholder="🔍 Search customer name, phone, or serial no..."
+          class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-[#E8C5D1] bg-white focus:outline-none focus:border-[#B8798D]">
+        <select id="history-filter-type" onchange="renderHistoryList()"
+          class="px-3 py-2 rounded-xl border border-[#E8C5D1] bg-white text-[#654A55] font-semibold">
+          <option value="ALL">All Doc Types</option>
+          <option value="QUOTATION">Quotations</option>
+          <option value="INVOICE">Invoices</option>
+          <option value="RECEIPT">Receipts</option>
+          <option value="DELIVERY ORDER">Delivery Orders</option>
+        </select>
+        <select id="history-filter-brand" onchange="renderHistoryList()"
+          class="px-3 py-2 rounded-xl border border-[#E8C5D1] bg-white text-[#654A55] font-semibold">
+          <option value="ALL">All Brands</option>
+          <option value="littlethings">littlethingsbycallas</option>
+          <option value="callasdesign">CALLAS DESIGN</option>
+        </select>
+      </div>
+
+      <div id="history-list-container" class="p-5 overflow-y-auto space-y-2.5 flex-1">
+        <!-- Saved documents list -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Inventory / Price List Manager Modal -->
+  <div id="inventory-modal" class="no-print hidden fixed inset-0 z-50 bg-[#654A55]/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col border border-[#F0D8E1] shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-[#FCEEF2] border-b border-[#F0D8E1] flex items-center justify-between">
+        <div>
+          <h3 class="font-serif-brand font-bold text-lg text-[#654A55]">📦 Inventory & Service Price List</h3>
+          <p class="text-xs text-[#8E6F7C]">Shared automatically across both of your devices.</p>
+        </div>
+        <button type="button" onclick="toggleInventoryModal(false)" class="w-8 h-8 rounded-full bg-white text-[#654A55] hover:bg-[#F0D8E1] font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Add / Edit Inventory Item Form -->
+      <div class="p-4 bg-[#FFF9FB] border-b border-[#F0D8E1]">
+        <form onsubmit="saveInventoryItem(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
+          <input type="hidden" id="inv-edit-id" value="">
+          <div class="sm:col-span-5">
+            <label class="block text-[10px] font-bold text-[#654A55] mb-1">Item / Service Name *</label>
+            <input type="text" id="inv-item-name" required placeholder="e.g. Custom Kiss-Cut Sticker A4"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-bold text-[#654A55] mb-1">Brand / Category</label>
+            <select id="inv-item-category" class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-white text-[#654A55]">
+              <option value="Wedding (LTBC)">Wedding (LTBC)</option>
+              <option value="Printing (Callas Design)">Printing (Callas Design)</option>
+              <option value="Rental / Props">Rental / Props</option>
+              <option value="Signage / Board">Signage / Board</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold text-[#654A55] mb-1">Unit Price (RM) *</label>
+            <input type="number" id="inv-item-price" required min="0" step="0.01" placeholder="0.00"
+              class="w-full px-3 py-2 rounded-xl border border-[#E8C5D1] bg-white focus:outline-none focus:border-[#B8798D]">
+          </div>
+          <div class="sm:col-span-2 flex gap-1.5">
+            <button type="submit" id="inv-submit-btn"
+              class="w-full py-2 px-3 rounded-xl font-bold bg-[#B8798D] hover:bg-[#A36579] text-white transition shadow-xs">
+              + Add Item
+            </button>
+            <button type="button" id="inv-cancel-edit-btn" onclick="resetInventoryForm()"
+              class="hidden py-2 px-2.5 rounded-xl font-bold bg-white border border-[#E8C5D1] text-[#654A55]">
+              ✕
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Inventory Search -->
+      <div class="px-5 py-2.5 bg-white border-b border-[#F0D8E1] flex items-center justify-between gap-2 text-xs">
+        <input type="text" id="inv-search-input" oninput="renderInventoryList()" placeholder="🔍 Filter inventory items..."
+          class="w-full max-w-sm px-3 py-1.5 rounded-xl border border-[#E8C5D1] bg-[#FFF9FB] focus:bg-white focus:outline-none focus:border-[#B8798D]">
+        <span class="text-[11px] text-[#8E6F7C]">Click <strong>+ Add to Doc</strong> to insert directly</span>
+      </div>
+
+      <!-- Inventory List -->
+      <div id="inventory-list-container" class="p-5 overflow-y-auto space-y-2 flex-1">
+        <!-- Rendered via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync & Backup Modal -->
+  <div id="backup-modal" class="no-print hidden fixed inset-0 z-50 bg-[#654A55]/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full border border-[#F0D8E1] shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-[#FCEEF2] border-b border-[#F0D8E1] flex items-center justify-between">
+        <div>
+          <h3 class="font-serif-brand font-bold text-lg text-[#654A55]">☁️ Cloud Sync & Offline Backup</h3>
+          <p class="text-xs text-[#8E6F7C]">Connected automatically to your Callas Design Supabase.</p>
+        </div>
+        <button type="button" onclick="toggleBackupModal(false)" class="w-8 h-8 rounded-full bg-white text-[#654A55] hover:bg-[#F0D8E1] font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-6 space-y-4 text-xs text-[#654A55]">
+        <div class="p-4 rounded-2xl bg-[#FFF9FB] border border-[#E8C5D1] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm">Supabase Sync Status</span>
+            <span id="modal-cloud-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800">Connecting...</span>
+          </div>
+          <p class="text-[#8E6F7C] leading-relaxed">
+            Your POS is pre-configured to sync with <strong>iialnkpxbuwntqzbdvwz.supabase.co</strong>. All saved documents, serial numbers, logo, and inventory update automatically on both devices.
+          </p>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="manualCloudPull()"
+              class="flex-1 py-2 px-3 rounded-xl font-bold bg-[#B8798D] hover:bg-[#A36579] text-white transition">
+              ↻ Pull Latest from Cloud
+            </button>
+            <button type="button" onclick="pushToSupabaseImmediate()"
+              class="flex-1 py-2 px-3 rounded-xl font-bold bg-white hover:bg-[#FCEEF2] text-[#654A55] border border-[#E8C5D1] transition">
+              ↑ Push Local to Cloud
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button type="button" onclick="exportBackupJson()"
+            class="p-3.5 rounded-2xl bg-[#FCEEF2] hover:bg-[#F4DFE7] border border-[#DCAAB9] text-left transition space-y-1">
+            <div class="font-bold text-sm text-[#654A55]">⬇️ Export JSON File</div>
+            <div class="text-[11px] text-[#8E6F7C]">Download offline backup of all records</div>
+          </button>
+
+          <label class="cursor-pointer p-3.5 rounded-2xl bg-[#FFF9FB] hover:bg-[#FCEEF2] border border-[#E8C5D1] text-left transition space-y-1">
+            <div class="font-bold text-sm text-[#654A55]">⬆️ Restore JSON File</div>
+            <div class="text-[11px] text-[#8E6F7C]">Import a previously saved backup file</div>
+            <input type="file" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)">
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Modal -->
+  <div id="custom-confirm-modal" class="no-print hidden fixed inset-0 z-[60] bg-[#654A55]/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 border border-[#F0D8E1] shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto text-xl font-bold border border-rose-200">!</div>
+      <div class="space-y-1">
+        <h4 id="confirm-modal-title" class="font-serif-brand font-bold text-base text-[#654A55]">Confirm Action</h4>
+        <p id="confirm-modal-message" class="text-xs text-[#8E6F7C] leading-relaxed">Are you sure you want to proceed?</p>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="confirm-modal-cancel"
+          class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[#FFF9FB] hover:bg-[#FCEEF2] text-[#654A55] border border-[#E8C5D1]">
+          Cancel
+        </button>
+        <button type="button" id="confirm-modal-ok"
+          class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white shadow-sm">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. PRE-CONFIGURED CALLAS-DESIGN SUPABASE CREDENTIALS
+    // =========================================================================
+    const SUPABASE_URL = 'https://iialnkpxbuwntqzbdvwz.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpYWxua3B4YnV3bnRxemJkdnd6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMTI4ODAsImV4cCI6MjExMjg4ODg4MH0.KVvEC1q-oeR_aQFGRn65BFAFEdbvjSJxPQroGPMeAMY';
+    const CLOUD_ROW_ID = 'callas_studio_main';
+
+    // =========================================================================
+    // 1. DEFAULT CALLA LILY "C" VECTOR LOGO SVG
+    // =========================================================================
+    const DEFAULT_CALLA_SVG = `
+      <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="callaPink" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#DCAAB9"/>
+            <stop offset="100%" stop-color="#B8798D"/>
+          </linearGradient>
+        </defs>
+        <path d="M92 31 C78 16, 48 15, 31 33 C14 51, 15 80, 33 96 C51 112, 81 109, 95 92 C98 88, 92 84, 88 88 C76 101, 52 103, 39 89 C25 75, 25 52, 39 38 C52 24, 75 25, 87 37 C91 41, 96 35, 92 31 Z" fill="url(#callaPink)"/>
+        <path d="M62 28 C48 36, 45 55, 57 68 C63 75, 62 84, 59 93 C63 93, 66 86, 67 77 C68 68, 79 60, 81 47 C83 34, 72 22, 62 28 Z M63 34 C70 30, 76 38, 74 47 C72 55, 64 61, 61 63 C53 54, 54 39, 63 34 Z" fill="#C48296"/>
+        <path d="M64 41 C65 37, 68 37, 67 42 C66 47, 64 53, 62 55 C61 53, 63 46, 64 41 Z" fill="#8A5A6A"/>
+      </svg>
+    `;
+
+    // =========================================================================
+    // 2. BRAND PRESETS & DEFAULT TERMS
+    // =========================================================================
+    const BRAND_CONFIG = {
+      littlethings: {
+        code: 'LTBC',
+        name: 'littlethingsbycallas',
+        tagline: 'Wedding & Event Essentials',
+        contact: '014-8711077 | callasdesignstudio@gmail.com | tiktok: @littlethingsbycallas',
+        thanks: 'Thank you for trusting us to be part of your special day!',
+        defaultNote: 'Thank you for choosing littlethingsbycallas for your special event!',
+        depositRate: 0.60
+      },
+      callasdesign: {
+        code: 'CD',
+        name: 'CALLAS DESIGN',
+        tagline: 'Custom Printing • Stickers • Signage • Event Decor',
+        contact: '014-8711077 / 011-54174054 | callasdesignstudio@gmail.com | callasmyy.com | @callasdesignstudio',
+        thanks: 'Thank you for supporting CALLAS DESIGN!',
+        defaultNote: 'Artwork & final measurement confirmation required prior to production.',
+        depositRate: 0.50
+      }
+    };
+
+    function getDepositRate() {
+      return BRAND_CONFIG[appState.activeBrand]?.depositRate || 0.60;
+    }
+
+    function getTermsForBrandAndDoc(brandKey, docType) {
+      const depoPct = Math.round((BRAND_CONFIG[brandKey]?.depositRate || 0.60) * 100);
+      const balPct = 100 - depoPct;
+
+      const map = {
+        QUOTATION: [
+          '1. This quotation is valid for 7 days from the quotation date.',
+          `2. A ${depoPct}% deposit is required upon confirmation to lock your slot and begin production.`,
+          `3. The remaining ${balPct}% balance must be settled before delivery or pickup.`,
+          '4. All deposits paid are non-refundable in the event of cancellation by the customer.',
+          '5. Custom orders are non-returnable and non-refundable once production has started.'
+        ],
+        INVOICE: [
+          `1. A ${depoPct}% deposit is required to confirm all orders.`,
+          `2. The remaining ${balPct}% balance must be paid before delivery or pickup.`,
+          '3. All deposits paid are non-refundable in the event of cancellation by the customer.',
+          '4. Custom orders are non-returnable and non-refundable once production has started.'
+        ],
+        RECEIPT: [
+          '1. This official receipt acknowledges payment received for the items/services listed above.',
+          '2. Any remaining balance must be settled prior to final delivery or self-pickup.',
+          '3. All deposits paid are non-refundable in the event of cancellation by the customer.',
+          '4. Custom orders are non-returnable and non-refundable once production has started.'
+        ],
+        'DELIVERY ORDER': [
+          '1. Please inspect all items upon delivery/pickup before signing this Delivery Order.',
+          '2. Signature by the recipient confirms that all items listed above have been received in good condition and correct quantity.',
+          '3. Any discrepancies or damages must be reported immediately upon handover.',
+          '4. For rental props/items, customer is responsible for safekeeping until return collection.'
+        ]
+      };
+      return map[docType] || map.QUOTATION;
+    }
+
+    const DOC_PREFIXES = {
+      QUOTATION: 'QT',
+      INVOICE: 'INV',
+      RECEIPT: 'REC',
+      'DELIVERY ORDER': 'DO'
+    };
+
+    const DEFAULT_INVENTORY = [
+      { id: 101, name: 'Tagging 6cm (Custom Sticker)', category: 'Printing (Callas Design)', price: 0.50 },
+      { id: 102, name: 'Softbox Studio Lighting Rental (1 Set)', category: 'Rental / Props', price: 100.00 },
+      { id: 103, name: 'Mirror Welcome Board (Custom Sticker + Easel Stand)', category: 'Wedding (LTBC)', price: 150.00 },
+      { id: 104, name: 'Custom Acrylic Welcome Signage (A2)', category: 'Signage / Board', price: 120.00 },
+      { id: 105, name: 'Custom Kiss-Cut Sticker Sheet (A4)', category: 'Printing (Callas Design)', price: 8.00 },
+      { id: 106, name: 'Dulang Hantaran Exclusive Rental (Per Tray)', category: 'Wedding (LTBC)', price: 35.00 },
+      { id: 107, name: 'Custom Guestbook & Table Sign Set', category: 'Wedding (LTBC)', price: 65.00 },
+      { id: 108, name: 'Foamboard Event Directional Sign (A2)', category: 'Signage / Board', price: 45.00 }
+    ];
+
+    // =========================================================================
+    // 3. APPLICATION STATE & SUPABASE CLOUD ENGINE
+    // =========================================================================
+    const STORAGE_KEY = 'callas_studio_doc_system_v2';
+
+    let supabaseClient = null;
+    let realtimeChannel = null;
+    let isApplyingRemoteUpdate = false;
+    let cloudPushTimer = null;
+
+    let appState = {
+      activeBrand: 'littlethings',
+      activeDocType: 'QUOTATION',
+      separateBrandSerial: false,
+      customLogoDataUrl: null,
+      sequences: {
+        shared: { QUOTATION: 1, INVOICE: 274, RECEIPT: 1, 'DELIVERY ORDER': 1 },
+        littlethings: { QUOTATION: 1, INVOICE: 274, RECEIPT: 1, 'DELIVERY ORDER': 1 },
+        callasdesign: { QUOTATION: 1, INVOICE: 1, RECEIPT: 1, 'DELIVERY ORDER': 1 }
+      },
+      brandOverrides: {
+        littlethings: { ...BRAND_CONFIG.littlethings },
+        callasdesign: { ...BRAND_CONFIG.callasdesign }
+      },
+      inventory: [...DEFAULT_INVENTORY],
+      items: [
+        { id: 1, desc: 'Mirror Welcome Board (Custom Sticker + Easel Stand)', qty: 1, price: 150.00, remark: 'Complete set' },
+        { id: 2, desc: 'Custom Guestbook & Acrylic Sign', qty: 1, price: 65.00, remark: 'Checked' }
+      ],
+      history: []
+    };
+
+    function getSharedCloudPayload() {
+      return {
+        separateBrandSerial: appState.separateBrandSerial,
+        customLogoDataUrl: appState.customLogoDataUrl,
+        sequences: appState.sequences,
+        brandOverrides: appState.brandOverrides,
+        inventory: appState.inventory,
+        history: appState.history
+      };
+    }
+
+    function applySharedCloudPayload(remoteData) {
+      if (!remoteData || typeof remoteData !== 'object') return;
+      isApplyingRemoteUpdate = true;
+      try {
+        if (typeof remoteData.separateBrandSerial === 'boolean') {
+          appState.separateBrandSerial = remoteData.separateBrandSerial;
+        }
+        if (remoteData.customLogoDataUrl !== undefined) {
+          appState.customLogoDataUrl = remoteData.customLogoDataUrl;
+        }
+        if (remoteData.sequences) {
+          appState.sequences = {
+            shared: { ...appState.sequences.shared, ...(remoteData.sequences.shared || {}) },
+            littlethings: { ...appState.sequences.littlethings, ...(remoteData.sequences.littlethings || {}) },
+            callasdesign: { ...appState.sequences.callasdesign, ...(remoteData.sequences.callasdesign || {}) }
+          };
+        }
+        if (remoteData.brandOverrides) {
+          appState.brandOverrides = {
+            littlethings: { ...BRAND_CONFIG.littlethings, ...(remoteData.brandOverrides.littlethings || {}) },
+            callasdesign: { ...BRAND_CONFIG.callasdesign, ...(remoteData.brandOverrides.callasdesign || {}) }
+          };
+        }
+        if (Array.isArray(remoteData.inventory)) {
+          appState.inventory = remoteData.inventory;
+        }
+        if (Array.isArray(remoteData.history)) {
+          appState.history = remoteData.history;
+        }
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        renderLogos();
+        syncSequenceInputsUI();
+        syncInventoryDropdown();
+        updateHistoryCount();
+        document.getElementById('input-doc-no').value = getCurrentNextSerial(appState.activeDocType);
+        if (!document.getElementById('history-modal').classList.contains('hidden')) renderHistoryList();
+        if (!document.getElementById('inventory-modal').classList.contains('hidden')) renderInventoryList();
+        renderPreview();
+      } finally {
+        isApplyingRemoteUpdate = false;
+      }
+    }
+
+    function updateCloudStatusUI(status, text) {
+      const pill = document.getElementById('cloud-status-pill');
+      const modalBadge = document.getElementById('modal-cloud-badge');
+
+      if (status === 'connected') {
+        pill.className = 'cursor-pointer px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        pill.textContent = text || '● Cloud Synced';
+        modalBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
+        modalBadge.textContent = '● Live Connected';
+      } else if (status === 'syncing') {
+        pill.className = 'cursor-pointer px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200';
+        pill.textContent = '↻ Syncing...';
+      } else {
+        pill.className = 'cursor-pointer px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
+        pill.textContent = '⚠ Table Missing / Offline';
+        modalBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800';
+        modalBadge.textContent = 'Run SQL Setup First';
+      }
+    }
+
+    async function initSupabase() {
+      if (!window.supabase) return false;
+      try {
+        updateCloudStatusUI('syncing');
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const { data, error } = await supabaseClient
+          .from('callas_sync')
+          .select('data')
+          .eq('id', CLOUD_ROW_ID)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (data && data.data) {
+          applySharedCloudPayload(data.data);
+        } else {
+          await pushToSupabaseImmediate();
+        }
+
+        if (realtimeChannel) {
+          supabaseClient.removeChannel(realtimeChannel);
+        }
+        realtimeChannel = supabaseClient
+          .channel('callas-studio-live')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'callas_sync', filter: `id=eq.${CLOUD_ROW_ID}` },
+            (payload) => {
+              if (payload.new && payload.new.data) {
+                applySharedCloudPayload(payload.new.data);
+                showToast('☁️ Updated from partner device');
+              }
+            }
+          )
+          .subscribe();
+
+        updateCloudStatusUI('connected');
+        return true;
+      } catch (err) {
+        console.error('Supabase connection error:', err);
+        updateCloudStatusUI('error');
+        showToast('Please run the callas_sync SQL in Supabase first!');
+        return false;
+      }
+    }
+
+    async function pushToSupabaseImmediate() {
+      if (!supabaseClient || isApplyingRemoteUpdate) return;
+      try {
+        updateCloudStatusUI('syncing');
+        const { error } = await supabaseClient
+          .from('callas_sync')
+          .upsert({
+            id: CLOUD_ROW_ID,
+            data: getSharedCloudPayload(),
+            updated_at: new Date().toISOString()
+          });
+        if (error) throw error;
+        updateCloudStatusUI('connected');
+      } catch (err) {
+        console.error('Cloud push failed:', err);
+        updateCloudStatusUI('error');
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!supabaseClient || isApplyingRemoteUpdate) return;
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => {
+        pushToSupabaseImmediate();
+      }, 450);
+    }
+
+    async function manualCloudPull() {
+      if (!supabaseClient) {
+        await initSupabase();
+        return;
+      }
+      updateCloudStatusUI('syncing');
+      const { data, error } = await supabaseClient
+        .from('callas_sync')
+        .select('data')
+        .eq('id', CLOUD_ROW_ID)
+        .maybeSingle();
+      if (!error && data?.data) {
+        applySharedCloudPayload(data.data);
+        updateCloudStatusUI('connected');
+        showToast('Latest records pulled from cloud!');
+      } else if (!error) {
+        await pushToSupabaseImmediate();
+      } else {
+        updateCloudStatusUI('error');
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('callas_studio_doc_system_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = {
+            ...appState,
+            ...parsed,
+            sequences: {
+              shared: { ...appState.sequences.shared, ...(parsed.sequences?.shared || {}) },
+              littlethings: { ...appState.sequences.littlethings, ...(parsed.sequences?.littlethings || {}) },
+              callasdesign: { ...appState.sequences.callasdesign, ...(parsed.sequences?.callasdesign || {}) }
+            },
+            brandOverrides: {
+              littlethings: { ...BRAND_CONFIG.littlethings, ...(parsed.brandOverrides?.littlethings || {}) },
+              callasdesign: { ...BRAND_CONFIG.callasdesign, ...(parsed.brandOverrides?.callasdesign || {}) }
+            },
+            inventory: Array.isArray(parsed.inventory) && parsed.inventory.length > 0 ? parsed.inventory : [...DEFAULT_INVENTORY]
+          };
+        }
+      } catch (e) {
+        console.warn('Could not load saved state:', e);
+      }
+    }
+
+    function saveState(syncToCloud = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        if (syncToCloud) scheduleCloudPush();
+      } catch (e) {
+        console.warn('Could not save state:', e);
+      }
+    }
+
+    // =========================================================================
+    // 4. LOGO RENDERING & SMART COMPRESSION UPLOAD
+    // =========================================================================
+    function renderLogos() {
+      const navBox = document.getElementById('nav-logo-box');
+      const prevBox = document.getElementById('preview-logo-container');
+      const resetBtn = document.getElementById('btn-reset-logo');
+
+      if (appState.customLogoDataUrl) {
+        const imgTag = `<img src="${appState.customLogoDataUrl}" alt="Callas Logo" class="w-full h-full object-contain" />`;
+        navBox.innerHTML = imgTag;
+        prevBox.innerHTML = imgTag;
+        resetBtn.classList.remove('hidden');
+      } else {
+        navBox.innerHTML = DEFAULT_CALLA_SVG;
+        prevBox.innerHTML = DEFAULT_CALLA_SVG;
+        resetBtn.classList.add('hidden');
+      }
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxDim = 260;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          appState.customLogoDataUrl = canvas.toDataURL('image/png', 0.9);
+          saveState(true);
+          renderLogos();
+          showToast('Custom PNG logo applied & synced!');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetDefaultLogo() {
+      appState.customLogoDataUrl = null;
+      saveState(true);
+      renderLogos();
+      showToast('Restored default Calla Lily logo');
+    }
+
+    // =========================================================================
+    // 5. SERIAL NUMBER ENGINE
+    // =========================================================================
+    function getActiveSequenceBucket() {
+      return appState.separateBrandSerial ? appState.activeBrand : 'shared';
+    }
+
+    function formatSerialNumber(docType, num) {
+      const prefix = DOC_PREFIXES[docType] || 'DOC';
+      const padded = String(num).padStart(4, '0');
+      if (appState.separateBrandSerial) {
+        const bCode = BRAND_CONFIG[appState.activeBrand].code;
+        return `${prefix}-${bCode}-${padded}`;
+      }
+      return `${prefix}-${padded}`;
+    }
+
+    function getCurrentNextSerial(docType) {
+      const bucket = getActiveSequenceBucket();
+      const num = appState.sequences[bucket][docType] || 1;
+      return formatSerialNumber(docType, num);
+    }
+
+    function syncSequenceInputsUI() {
+      const bucket = getActiveSequenceBucket();
+      document.getElementById('chk-separate-brand-serial').checked = appState.separateBrandSerial;
+      ['QUOTATION', 'INVOICE', 'RECEIPT', 'DELIVERY ORDER'].forEach(dt => {
+        const el = document.getElementById(`seq-${dt}`);
+        if (el) el.value = appState.sequences[bucket][dt] || 1;
+      });
+    }
+
+    function toggleSerialSettings() {
+      const panel = document.getElementById('serial-settings-panel');
+      panel.classList.toggle('hidden');
+      syncSequenceInputsUI();
+    }
+
+    function toggleSeparateBrandSerial(isSeparate) {
+      appState.separateBrandSerial = isSeparate;
+      saveState(true);
+      syncSequenceInputsUI();
+      refreshCurrentSerial();
+      showToast(isSeparate ? 'Using separate serials per brand' : 'Using shared serial counter');
+    }
+
+    function updateSequenceManual(docType, val) {
+      const parsed = Math.max(1, parseInt(val, 10) || 1);
+      const bucket = getActiveSequenceBucket();
+      appState.sequences[bucket][docType] = parsed;
+      saveState(true);
+      if (appState.activeDocType === docType) {
+        document.getElementById('input-doc-no').value = formatSerialNumber(docType, parsed);
+        renderPreview();
+      }
+    }
+
+    function refreshCurrentSerial() {
+      document.getElementById('input-doc-no').value = getCurrentNextSerial(appState.activeDocType);
+      renderPreview();
+    }
+
+    // =========================================================================
+    // 6. BRAND & DOCUMENT MODE SWITCHING
+    // =========================================================================
+    function switchBrand(brandKey) {
+      appState.activeBrand = brandKey;
+      saveState(false);
+
+      const btnLt = document.getElementById('btn-brand-littlethings');
+      const btnCd = document.getElementById('btn-brand-callasdesign');
+
+      if (brandKey === 'littlethings') {
+        btnLt.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#B8798D] text-white shadow-xs';
+        btnCd.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all text-[#654A55] hover:bg-white/60';
+      } else {
+        btnCd.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#B8798D] text-white shadow-xs';
+        btnLt.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all text-[#654A55] hover:bg-white/60';
+      }
+
+      const bData = appState.brandOverrides[brandKey];
+      document.getElementById('input-brand-title').value = bData.name;
+      document.getElementById('input-brand-tagline').value = bData.tagline;
+      document.getElementById('input-brand-contact').value = bData.contact;
+
+      const depoPct = Math.round(getDepositRate() * 100);
+      const balPct = 100 - depoPct;
+      document.getElementById('badge-deposit-rule').textContent = `${depoPct}% Deposit / ${balPct}% Balance`;
+      document.getElementById('btn-quick-depo').textContent = `${depoPct}% Depo`;
+
+      if (appState.separateBrandSerial) {
+        syncSequenceInputsUI();
+        document.getElementById('input-doc-no').value = getCurrentNextSerial(appState.activeDocType);
+      }
+
+      resetDefaultTerms(true);
+      renderPreview();
+    }
+
+    function updateBrandOverride(field, value) {
+      appState.brandOverrides[appState.activeBrand][field] = value;
+      saveState(true);
+      renderPreview();
+    }
+
+    function switchDocType(docType, autoUpdateSerial = true) {
+      appState.activeDocType = docType;
+      saveState(false);
+
+      ['QUOTATION', 'INVOICE', 'RECEIPT', 'DELIVERY ORDER'].forEach(dt => {
+        const btn = document.getElementById(`tab-doc-${dt}`);
+        if (!btn) return;
+        if (dt === docType) {
+          btn.className = 'py-2.5 px-2 rounded-2xl text-xs font-bold border transition text-center bg-[#B8798D] text-white border-[#B8798D] shadow-xs';
+        } else {
+          btn.className = 'py-2.5 px-2 rounded-2xl text-xs font-bold border transition text-center bg-[#FFF9FB] text-[#654A55] border-[#E8C5D1] hover:bg-[#FCEEF2]';
+        }
+      });
+
+      if (autoUpdateSerial) {
+        document.getElementById('input-doc-no').value = getCurrentNextSerial(docType);
+      }
+
+      const isDO = docType === 'DELIVERY ORDER';
+      const isQuotation = docType === 'QUOTATION';
+
+      document.getElementById('editor-financial-card').classList.toggle('hidden', isDO);
+      document.getElementById('editor-bank-fields').classList.toggle('hidden', isDO);
+      document.getElementById('wrap-validity').classList.toggle('hidden', !isQuotation);
+      document.getElementById('wrap-amount-paid').classList.toggle('hidden', isQuotation);
+      document.getElementById('wrap-quick-pay').classList.toggle('hidden', isQuotation);
+
+      const depoPct = Math.round(getDepositRate() * 100);
+      const statusInput = document.getElementById('input-status');
+      if (docType === 'QUOTATION') {
+        statusInput.value = 'Pending Customer Confirmation';
+      } else if (docType === 'INVOICE') {
+        statusInput.value = `${depoPct}% Deposit Confirmed / Pending Balance`;
+      } else if (docType === 'RECEIPT') {
+        statusInput.value = 'Payment Received';
+      } else if (docType === 'DELIVERY ORDER') {
+        statusInput.value = 'Delivered / Ready for Handover';
+      }
+
+      resetDefaultTerms(true);
+      renderItemsEditor();
+      renderPreview();
+    }
+
+    function resetDefaultTerms(silent = false) {
+      const terms = getTermsForBrandAndDoc(appState.activeBrand, appState.activeDocType);
+      document.getElementById('input-terms').value = terms.join('\n');
+      if (!silent) {
+        renderPreview();
+        showToast('Default Terms & Conditions loaded');
+      }
+    }
+
+    // =========================================================================
+    // 7. INVENTORY & ITEMS MANAGEMENT
+    // =========================================================================
+    function syncInventoryDropdown() {
+      const select = document.getElementById('quick-pick-inventory');
+      document.getElementById('inventory-count').textContent = appState.inventory.length;
+      if (!select) return;
+
+      const optionsHtml = appState.inventory.map(item =>
+        `<option value="${item.id}">[${escapeHtml(item.category)}] ${escapeHtml(item.name)} — ${formatRM(item.price)}</option>`
+      ).join('');
+
+      select.innerHTML = `<option value="">⚡ Quick Pick Item from Inventory (${appState.inventory.length} items)...</option>` + optionsHtml;
+    }
+
+    function quickAddFromInventory(itemIdStr) {
+      if (!itemIdStr) return;
+      const item = appState.inventory.find(i => String(i.id) === String(itemIdStr));
+      if (!item) return;
+
+      if (appState.items.length === 1 && !appState.items[0].desc.trim()) {
+        appState.items[0] = { id: Date.now(), desc: item.name, qty: 1, price: Number(item.price), remark: 'Good condition' };
+      } else {
+        appState.items.push({ id: Date.now(), desc: item.name, qty: 1, price: Number(item.price), remark: 'Good condition' });
+      }
+      renderItemsEditor();
+      renderPreview();
+      showToast(`Added "${item.name}"`);
+    }
+
+    function toggleInventoryModal(show) {
+      const modal = document.getElementById('inventory-modal');
+      if (show) {
+        renderInventoryList();
+        modal.classList.remove('hidden');
+      } else {
+        resetInventoryForm();
+        modal.classList.add('hidden');
+      }
+    }
+
+    function saveInventoryItem(event) {
+      event.preventDefault();
+      const editId = document.getElementById('inv-edit-id').value;
+      const name = document.getElementById('inv-item-name').value.trim();
+      const category = document.getElementById('inv-item-category').value;
+      const price = parseFloat(document.getElementById('inv-item-price').value) || 0;
+
+      if (!name) return;
+
+      if (editId) {
+        const idx = appState.inventory.findIndex(i => String(i.id) === String(editId));
+        if (idx >= 0) {
+          appState.inventory[idx] = { ...appState.inventory[idx], name, category, price };
+          showToast(`Updated "${name}"`);
+        }
+      } else {
+        appState.inventory.unshift({ id: Date.now(), name, category, price });
+        showToast(`Added "${name}" to Inventory`);
+      }
+
+      saveState(true);
+      syncInventoryDropdown();
+      renderInventoryList();
+      resetInventoryForm();
+    }
+
+    function editInventoryItem(id) {
+      const item = appState.inventory.find(i => String(i.id) === String(id));
+      if (!item) return;
+      document.getElementById('inv-edit-id').value = item.id;
+      document.getElementById('inv-item-name').value = item.name;
+      document.getElementById('inv-item-category').value = item.category;
+      document.getElementById('inv-item-price').value = item.price;
+      document.getElementById('inv-submit-btn').textContent = 'Update';
+      document.getElementById('inv-cancel-edit-btn').classList.remove('hidden');
+    }
+
+    function resetInventoryForm() {
+      document.getElementById('inv-edit-id').value = '';
+      document.getElementById('inv-item-name').value = '';
+      document.getElementById('inv-item-price').value = '';
+      document.getElementById('inv-submit-btn').textContent = '+ Add Item';
+      document.getElementById('inv-cancel-edit-btn').classList.add('hidden');
+    }
+
+    function deleteInventoryItem(id) {
+      const item = appState.inventory.find(i => String(i.id) === String(id));
+      if (!item) return;
+      askConfirm('Delete Inventory Item?', `Remove "${item.name}" from your price list?`, () => {
+        appState.inventory = appState.inventory.filter(i => String(i.id) !== String(id));
+        saveState(true);
+        syncInventoryDropdown();
+        renderInventoryList();
+        showToast('Item deleted from inventory');
+      });
+    }
+
+    function renderInventoryList() {
+      const container = document.getElementById('inventory-list-container');
+      const query = (document.getElementById('inv-search-input')?.value || '').toLowerCase().trim();
+
+      const filtered = appState.inventory.filter(item =>
+        item.name.toLowerCase().includes(query) || item.category.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-10 text-xs text-[#8E6F7C]">No matching inventory items found. Add one above!</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => `
+        <div class="p-3 rounded-2xl bg-[#FFF9FB] border border-[#E8C5D1] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#FCEEF2] text-[#B8798D] border border-[#E8C5D1]">${escapeHtml(item.category)}</span>
+              <span class="font-bold text-[#654A55] text-sm">${escapeHtml(item.name)}</span>
+            </div>
+            <div class="text-[#8E6F7C] mt-0.5 font-semibold">Unit Price: <span class="text-[#654A55]">${formatRM(item.price)}</span></div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="quickAddFromInventory('${item.id}'); toggleInventoryModal(false);"
+              class="px-3 py-1.5 rounded-xl font-bold bg-[#B8798D] hover:bg-[#A36579] text-white transition">
+              + Add to Doc
+            </button>
+            <button type="button" onclick="editInventoryItem('${item.id}')"
+              class="px-2.5 py-1.5 rounded-xl font-semibold bg-white hover:bg-[#FCEEF2] text-[#654A55] border border-[#E8C5D1]">
+              Edit
+            </button>
+            <button type="button" onclick="deleteInventoryItem('${item.id}')"
+              class="px-2.5 py-1.5 rounded-xl font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200">
+              Del
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderItemsEditor() {
+      const container = document.getElementById('items-editor-list');
+      const isDO = appState.activeDocType === 'DELIVERY ORDER';
+
+      container.innerHTML = appState.items.map((item, idx) => `
+        <div class="p-3 rounded-2xl bg-[#FFF9FB] border border-[#E8C5D1] space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-[#B8798D]">Item #${idx + 1}</span>
+            ${appState.items.length > 1 ? `
+              <button type="button" onclick="removeItemRow(${idx})" class="text-[11px] text-rose-500 hover:underline font-semibold">
+                Remove
+              </button>
+            ` : ''}
+          </div>
+          <input type="text" value="${escapeHtml(item.desc)}" placeholder="Description / Item name..."
+            oninput="updateItemField(${idx}, 'desc', this.value)"
+            class="w-full px-3 py-1.5 rounded-xl border border-[#E8C5D1] bg-white focus:outline-none focus:border-[#B8798D]">
+          <div class="grid grid-cols-12 gap-2">
+            <div class="col-span-4">
+              <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Qty</label>
+              <input type="number" min="0" step="1" value="${item.qty}"
+                oninput="updateItemField(${idx}, 'qty', parseFloat(this.value) || 0)"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-white">
+            </div>
+            ${!isDO ? `
+              <div class="col-span-4">
+                <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Unit Price (RM)</label>
+                <input type="number" min="0" step="0.01" value="${item.price}"
+                  oninput="updateItemField(${idx}, 'price', parseFloat(this.value) || 0)"
+                  class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-white">
+              </div>
+              <div class="col-span-4 flex flex-col justify-end">
+                <div class="px-2.5 py-1.5 rounded-xl bg-[#FCEEF2] text-[#654A55] font-bold text-right truncate">
+                  ${formatRM((item.qty || 0) * (item.price || 0))}
+                </div>
+              </div>
+            ` : `
+              <div class="col-span-8">
+                <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Condition / Packing Remark</label>
+                <input type="text" value="${escapeHtml(item.remark || 'Good condition')}" placeholder="e.g. Complete / Checked"
+                  oninput="updateItemField(${idx}, 'remark', this.value)"
+                  class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-white">
+              </div>
+            `}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addItemRow() {
+      appState.items.push({ id: Date.now(), desc: '', qty: 1, price: 0, remark: 'Good condition' });
+      renderItemsEditor();
+      renderPreview();
+    }
+
+    function removeItemRow(idx) {
+      if (appState.items.length <= 1) return;
+      appState.items.splice(idx, 1);
+      renderItemsEditor();
+      renderPreview();
+    }
+
+    function updateItemField(idx, field, val) {
+      if (!appState.items[idx]) return;
+      appState.items[idx][field] = val;
+      if (field === 'qty' || field === 'price') {
+        renderItemsEditor();
+      }
+      renderPreview();
+    }
+
+    // =========================================================================
+    // 8. CALCULATIONS & LIVE A4 RENDERING
+    // =========================================================================
+    function formatRM(num) {
+      const val = Number(num) || 0;
+      return 'RM ' + val.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatDisplayDate(isoDate) {
+      if (!isoDate) return '-';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function calculateTotals() {
+      const subtotal = appState.items.reduce((sum, item) => sum + ((Number(item.qty) || 0) * (Number(item.price) || 0)), 0);
+      const discountPct = Math.max(0, Math.min(100, parseFloat(document.getElementById('input-discount-pct').value) || 0));
+      const discountAmt = subtotal * (discountPct / 100);
+      const grandTotal = Math.max(0, subtotal - discountAmt);
+      const depoRate = getDepositRate();
+      const depositAmt = grandTotal * depoRate;
+      const balanceAmt = grandTotal * (1 - depoRate);
+      const amountPaid = Math.max(0, parseFloat(document.getElementById('input-amount-paid').value) || 0);
+      const outstanding = Math.max(0, grandTotal - amountPaid);
+
+      return { subtotal, discountPct, discountAmt, grandTotal, depoRate, depositAmt, balanceAmt, amountPaid, outstanding };
+    }
+
+    function setBrandDepositPreset() {
+      setPaidPreset(getDepositRate());
+    }
+
+    function setPaidPreset(ratio) {
+      const { grandTotal } = calculateTotals();
+      const val = (grandTotal * ratio).toFixed(2);
+      document.getElementById('input-amount-paid').value = val;
+      if (ratio === 1) {
+        document.getElementById('input-status').value = 'Paid in Full';
+      } else {
+        const pct = Math.round(ratio * 100);
+        document.getElementById('input-status').value = `${pct}% Deposit Paid`;
+      }
+      renderPreview();
+    }
+
+    function renderPreview() {
+      const docType = appState.activeDocType;
+      const isDO = docType === 'DELIVERY ORDER';
+      const isQuotation = docType === 'QUOTATION';
+      const isReceipt = docType === 'RECEIPT';
+
+      const brand = appState.brandOverrides[appState.activeBrand];
+      document.getElementById('prev-brand-name').textContent = brand.name;
+      document.getElementById('prev-brand-tagline').textContent = brand.tagline;
+      document.getElementById('prev-brand-contact').textContent = brand.contact;
+      document.getElementById('prev-footer-thanks').textContent = brand.thanks;
+
+      document.getElementById('prev-doc-title').textContent = docType.split('').join(' ');
+
+      const labelPrefix = docType === 'DELIVERY ORDER' ? 'DO' : docType.charAt(0) + docType.slice(1).toLowerCase();
+      document.getElementById('prev-sec1-header').textContent = `${docType} & CUSTOMER DETAILS`;
+      document.getElementById('prev-lbl-doc-no').textContent = `${labelPrefix} No.`;
+      document.getElementById('prev-lbl-doc-date').textContent = `${labelPrefix} Date`;
+
+      document.getElementById('prev-val-doc-no').textContent = document.getElementById('input-doc-no').value || '-';
+      document.getElementById('prev-val-doc-date').textContent = formatDisplayDate(document.getElementById('input-doc-date').value);
+      document.getElementById('prev-val-cust-name').textContent = document.getElementById('input-cust-name').value || '-';
+      document.getElementById('prev-val-cust-phone').textContent = document.getElementById('input-cust-phone').value || '-';
+      document.getElementById('prev-val-event-date').textContent = formatDisplayDate(document.getElementById('input-event-date').value);
+      document.getElementById('prev-val-delivery-date').textContent = formatDisplayDate(document.getElementById('input-delivery-date').value);
+      document.getElementById('prev-val-delivery-address').textContent = document.getElementById('input-delivery-address').value || '-';
+
+      const theadRow = document.getElementById('prev-items-thead-row');
+      const tbody = document.getElementById('prev-items-tbody');
+
+      if (isDO) {
+        theadRow.innerHTML = `
+          <th class="py-2 px-2 text-center w-10 border-r border-[#E5C9D3]">No.</th>
+          <th class="py-2 px-3 text-left border-r border-[#E5C9D3]">Description / Item</th>
+          <th class="py-2 px-2 text-center w-20 border-r border-[#E5C9D3]">Qty</th>
+          <th class="py-2 px-3 text-left w-44">Condition / Remarks</th>
+          <th class="py-2 px-2 text-center w-14">Check</th>
+        `;
+      } else {
+        theadRow.innerHTML = `
+          <th class="py-2 px-2 text-center w-10 border-r border-[#E5C9D3]">No.</th>
+          <th class="py-2 px-3 text-left border-r border-[#E5C9D3]">Description / Item</th>
+          <th class="py-2 px-2 text-center w-20 border-r border-[#E5C9D3]">Quantity</th>
+          <th class="py-2 px-3 text-right w-28 border-r border-[#E5C9D3]">Unit Price (RM)</th>
+          <th class="py-2 px-3 text-right w-28">Total (RM)</th>
+        `;
+      }
+
+      const minRows = Math.max(8, appState.items.length);
+      let rowsHtml = '';
+      for (let i = 0; i < minRows; i++) {
+        const item = appState.items[i];
+        const hasItem = item && (item.desc.trim() !== '' || Number(item.price) > 0);
+        if (isDO) {
+          rowsHtml += `
+            <tr class="h-7">
+              <td class="px-2 py-1 text-center text-[#654A55] border-r border-[#E5C9D3]">${i + 1}</td>
+              <td class="px-3 py-1 font-medium border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.desc) : ''}</td>
+              <td class="px-2 py-1 text-center border-r border-[#E5C9D3]">${hasItem ? item.qty : ''}</td>
+              <td class="px-3 py-1 text-[11px] text-[#8E6F7C] border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.remark || 'Good condition') : ''}</td>
+              <td class="px-2 py-1 text-center">${hasItem ? '☐' : ''}</td>
+            </tr>
+          `;
+        } else {
+          const lineTotal = hasItem ? (Number(item.qty) || 0) * (Number(item.price) || 0) : 0;
+          rowsHtml += `
+            <tr class="h-7">
+              <td class="px-2 py-1 text-center text-[#654A55] border-r border-[#E5C9D3]">${i + 1}</td>
+              <td class="px-3 py-1 font-medium border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.desc) : ''}</td>
+              <td class="px-2 py-1 text-center border-r border-[#E5C9D3]">${hasItem ? item.qty : ''}</td>
+              <td class="px-3 py-1 text-right border-r border-[#E5C9D3]">${hasItem ? formatRM(item.price) : ''}</td>
+              <td class="px-3 py-1 text-right font-medium text-[#654A55]">${hasItem ? formatRM(lineTotal) : ''}</td>
+            </tr>
+          `;
+        }
+      }
+      tbody.innerHTML = rowsHtml;
+
+      document.getElementById('prev-payment-summary-section').classList.toggle('hidden', isDO);
+      document.getElementById('prev-bank-section').classList.toggle('hidden', isDO);
+      document.getElementById('prev-do-signatures').classList.toggle('hidden', !isDO);
+
+      if (!isDO) {
+        const totals = calculateTotals();
+        const depoPct = Math.round(totals.depoRate * 100);
+        const balPct = 100 - depoPct;
+
+        document.getElementById('prev-subtotal').textContent = formatRM(totals.subtotal);
+        document.getElementById('prev-discount-label').textContent = `Discount (${totals.discountPct}%)`;
+        document.getElementById('prev-discount-amt').textContent = formatRM(totals.discountAmt);
+        document.getElementById('prev-grand-total').textContent = formatRM(totals.grandTotal);
+        document.getElementById('prev-deposit-label').textContent = `${depoPct}% Deposit Required`;
+        document.getElementById('prev-deposit').textContent = formatRM(totals.depositAmt);
+        document.getElementById('prev-balance-label').textContent = `${balPct}% Remaining Balance`;
+        document.getElementById('prev-balance-40').textContent = formatRM(totals.balanceAmt);
+        document.getElementById('prev-amount-paid').textContent = formatRM(totals.amountPaid);
+        document.getElementById('prev-outstanding').textContent = formatRM(totals.outstanding);
+
+        document.getElementById('prev-row-validity').classList.toggle('hidden', !isQuotation);
+        document.getElementById('prev-row-validity').classList.toggle('grid', isQuotation);
+
+        document.getElementById('prev-row-paid').classList.toggle('hidden', isQuotation);
+        document.getElementById('prev-row-paid').classList.toggle('grid', !isQuotation);
+
+        document.getElementById('prev-row-outstanding').classList.toggle('hidden', isQuotation);
+        document.getElementById('prev-row-outstanding').classList.toggle('grid', !isQuotation);
+
+        document.getElementById('prev-validity-val').textContent = document.getElementById('input-validity').value || '-';
+        document.getElementById('prev-status-val').textContent = document.getElementById('input-status').value || '-';
+
+        const stamp = document.getElementById('paid-stamp-badge');
+        if (!isQuotation && totals.grandTotal > 0 && totals.outstanding <= 0) {
+          stamp.textContent = 'PAID IN FULL';
+          stamp.classList.remove('hidden');
+        } else if (isReceipt && totals.amountPaid > 0) {
+          stamp.textContent = 'PAYMENT RECEIVED';
+          stamp.classList.remove('hidden');
+        } else {
+          stamp.classList.add('hidden');
+        }
+      } else {
+        document.getElementById('paid-stamp-badge').classList.add('hidden');
+      }
+
+      document.getElementById('prev-terms-header').textContent = `${docType} TERMS & CONDITIONS`;
+      const termsLines = document.getElementById('input-terms').value
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean);
+      document.getElementById('prev-terms-list').innerHTML = termsLines
+        .map(line => `<p>${escapeHtml(line)}</p>`)
+        .join('');
+
+      document.getElementById('prev-bank-holder').textContent = document.getElementById('input-bank-holder').value || '-';
+      document.getElementById('prev-bank-name').textContent = document.getElementById('input-bank-name').value || '-';
+      document.getElementById('prev-bank-acc').textContent = document.getElementById('input-bank-acc').value || '-';
+      document.getElementById('prev-bank-qr').textContent = document.getElementById('input-bank-qr').value || '-';
+      document.getElementById('prev-notes').textContent = document.getElementById('input-notes').value || '';
+    }
+
+    // =========================================================================
+    // 9. SAVE RECORD, ANTI-CLASH SERIAL INCREMENT & HISTORY CONVERSION
+    // =========================================================================
+    async function saveAndIncrement() {
+      const btn = document.getElementById('btn-save-increment');
+      btn.disabled = true;
+
+      try {
+        if (supabaseClient) {
+          const { data } = await supabaseClient
+            .from('callas_sync')
+            .select('data')
+            .eq('id', CLOUD_ROW_ID)
+            .maybeSingle();
+          if (data?.data) {
+            applySharedCloudPayload(data.data);
+          }
+        }
+
+        const docType = appState.activeDocType;
+        const docNo = document.getElementById('input-doc-no').value.trim();
+        const totals = calculateTotals();
+
+        const record = {
+          id: Date.now(),
+          savedAt: new Date().toLocaleString('en-MY'),
+          brand: appState.activeBrand,
+          brandName: appState.brandOverrides[appState.activeBrand].name,
+          docType,
+          docNo,
+          docDate: document.getElementById('input-doc-date').value,
+          custName: document.getElementById('input-cust-name').value || 'Unnamed Customer',
+          custPhone: document.getElementById('input-cust-phone').value,
+          eventDate: document.getElementById('input-event-date').value,
+          deliveryDate: document.getElementById('input-delivery-date').value,
+          deliveryAddress: document.getElementById('input-delivery-address').value,
+          discountPct: totals.discountPct,
+          amountPaid: totals.amountPaid,
+          grandTotal: totals.grandTotal,
+          validity: document.getElementById('input-validity').value,
+          status: document.getElementById('input-status').value,
+          notes: document.getElementById('input-notes').value,
+          items: JSON.parse(JSON.stringify(appState.items))
+        };
+
+        const existingIdx = appState.history.findIndex(h => h.docNo === docNo && h.docType === docType);
+        if (existingIdx >= 0) {
+          appState.history[existingIdx] = record;
+        } else {
+          appState.history.unshift(record);
+        }
+
+        const bucket = getActiveSequenceBucket();
+        appState.sequences[bucket][docType] = (appState.sequences[bucket][docType] || 1) + 1;
+        saveState(false);
+
+        if (supabaseClient) {
+          await pushToSupabaseImmediate();
+        }
+
+        syncSequenceInputsUI();
+        updateHistoryCount();
+
+        document.getElementById('input-doc-no').value = getCurrentNextSerial(docType);
+        renderPreview();
+        showToast(`Saved ${docNo} & synced to cloud!`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function updateHistoryCount() {
+      document.getElementById('history-count').textContent = appState.history.length;
+    }
+
+    function toggleHistoryModal(show) {
+      const modal = document.getElementById('history-modal');
+      if (show) {
+        renderHistoryList();
+        modal.classList.remove('hidden');
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+
+    function renderHistoryList() {
+      const container = document.getElementById('history-list-container');
+      const query = (document.getElementById('history-search-input')?.value || '').toLowerCase().trim();
+      const filterType = document.getElementById('history-filter-type')?.value || 'ALL';
+      const filterBrand = document.getElementById('history-filter-brand')?.value || 'ALL';
+
+      const filtered = appState.history
+        .map((rec, originalIdx) => ({ rec, originalIdx }))
+        .filter(({ rec }) => {
+          if (filterType !== 'ALL' && rec.docType !== filterType) return false;
+          if (filterBrand !== 'ALL' && rec.brand !== filterBrand) return false;
+          if (query) {
+            const hay = `${rec.docNo} ${rec.custName} ${rec.custPhone} ${rec.brandName}`.toLowerCase();
+            if (!hay.includes(query)) return false;
+          }
+          return true;
+        });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-[#8E6F7C]">
+            <p class="font-semibold text-sm">No matching saved documents found</p>
+            <p class="text-xs mt-1">Click "Save & Next No. (+1)" after creating a document to store it here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(({ rec, originalIdx }) => `
+        <div class="p-3.5 rounded-2xl bg-[#FFF9FB] border border-[#E8C5D1] flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#DCAAB9] text-[#654A55]">${rec.docType}</span>
+              <span class="font-bold text-sm text-[#654A55]">${escapeHtml(rec.docNo)}</span>
+              <span class="text-[11px] text-[#B8798D] font-medium">• ${escapeHtml(rec.brandName)}</span>
+            </div>
+            <div class="text-xs text-[#654A55] font-semibold">
+              ${escapeHtml(rec.custName)} ${rec.custPhone ? `(${escapeHtml(rec.custPhone)})` : ''}
+            </div>
+            <div class="text-[11px] text-[#8E6F7C]">
+              Total: <strong class="text-[#654A55]">${formatRM(rec.grandTotal)}</strong> • Saved: ${rec.savedAt}
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="loadHistoryRecord(${originalIdx})"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-[#FCEEF2] text-[#654A55] border border-[#DCAAB9]">
+              Load / Edit
+            </button>
+            <button type="button" onclick="loadHistoryRecord(${originalIdx}, 'INVOICE')"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#FCEEF2] hover:bg-[#F0D8E1] text-[#654A55]">
+              → Invoice
+            </button>
+            <button type="button" onclick="loadHistoryRecord(${originalIdx}, 'RECEIPT')"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#FCEEF2] hover:bg-[#F0D8E1] text-[#654A55]">
+              → Receipt
+            </button>
+            <button type="button" onclick="loadHistoryRecord(${originalIdx}, 'DELIVERY ORDER')"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#FCEEF2] hover:bg-[#F0D8E1] text-[#654A55]">
+              → DO
+            </button>
+            <button type="button" onclick="deleteHistoryRecord(${originalIdx})"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white hover:bg-rose-50 text-rose-600 border border-rose-200" title="Delete Document">
+              Del Doc
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function loadHistoryRecord(idx, convertToDocType = null) {
+      const rec = appState.history[idx];
+      if (!rec) return;
+
+      switchBrand(rec.brand || 'littlethings');
+      appState.items = JSON.parse(JSON.stringify(rec.items || []));
+
+      document.getElementById('input-doc-date').value = rec.docDate || new Date().toISOString().split('T')[0];
+      document.getElementById('input-cust-name').value = rec.custName === 'Unnamed Customer' ? '' : rec.custName;
+      document.getElementById('input-cust-phone').value = rec.custPhone || '';
+      document.getElementById('input-event-date').value = rec.eventDate || '';
+      document.getElementById('input-delivery-date').value = rec.deliveryDate || '';
+      document.getElementById('input-delivery-address').value = rec.deliveryAddress || '';
+      document.getElementById('input-discount-pct').value = rec.discountPct || 0;
+      document.getElementById('input-amount-paid').value = rec.amountPaid || 0;
+      document.getElementById('input-notes').value = rec.notes || '';
+
+      if (convertToDocType) {
+        switchDocType(convertToDocType, true);
+        showToast(`Converted ${rec.docNo} to new ${convertToDocType}`);
+      } else {
+        switchDocType(rec.docType, false);
+        document.getElementById('input-doc-no').value = rec.docNo;
+        document.getElementById('input-status').value = rec.status || '';
+        renderPreview();
+        showToast(`Loaded ${rec.docNo}`);
+      }
+
+      toggleHistoryModal(false);
+    }
+
+    function deleteHistoryRecord(idx) {
+      const rec = appState.history[idx];
+      if (!rec) return;
+      askConfirm('Delete Saved Document?', `Permanently delete ${rec.docType} ${rec.docNo} (${rec.custName})?`, () => {
+        appState.history.splice(idx, 1);
+        saveState(true);
+        updateHistoryCount();
+        renderHistoryList();
+        showToast(`Deleted ${rec.docNo}`);
+      });
+    }
+
+    function clearAllHistoryWithConfirm() {
+      if (appState.history.length === 0) return;
+      askConfirm('Clear All Saved Documents?', 'This will delete all saved documents across synced devices. Export a JSON backup first if needed.', () => {
+        appState.history = [];
+        saveState(true);
+        updateHistoryCount();
+        renderHistoryList();
+        showToast('All saved documents cleared');
+      });
+    }
+
+    function clearCustomerForm() {
+      document.getElementById('input-cust-name').value = '';
+      document.getElementById('input-cust-phone').value = '';
+      document.getElementById('input-event-date').value = '';
+      document.getElementById('input-delivery-date').value = '';
+      document.getElementById('input-delivery-address').value = '';
+      document.getElementById('input-discount-pct').value = 0;
+      document.getElementById('input-amount-paid').value = 0;
+      document.getElementById('input-notes').value = '';
+      appState.items = [{ id: Date.now(), desc: '', qty: 1, price: 0, remark: 'Good condition' }];
+      refreshCurrentSerial();
+      renderItemsEditor();
+      renderPreview();
+      showToast('Form cleared for new customer');
+    }
+
+    // =========================================================================
+    // 10. WHATSAPP SUMMARY COPY & BACKUP / RESTORE JSON
+    // =========================================================================
+    function toggleWhatsAppMenu(forceState) {
+      const menu = document.getElementById('whatsapp-dropdown');
+      if (typeof forceState === 'boolean') {
+        menu.classList.toggle('hidden', !forceState);
+      } else {
+        menu.classList.toggle('hidden');
+      }
+    }
+
+    function copyTextFallback(text, successMessage) {
+      const tempArea = document.createElement('textarea');
+      tempArea.value = text;
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMessage);
+      } catch (err) {
+        showToast('Could not copy text');
+      }
+      document.body.removeChild(tempArea);
+    }
+
+    function copyWhatsAppAskDetails(lang) {
+      const brand = appState.brandOverrides[appState.activeBrand];
+      let msg = '';
+      if (lang === 'bm') {
+        msg = `Hai! Terima kasih kerana menghubungi *${brand.name}* ✨\n\nUntuk kami sediakan sebut harga (quotation) rasmi, mohon kongsikan maklumat berikut ya:\n\n• *Nama Penuh / Nama Syarikat:*\n• *No. Telefon:*\n• *Tarikh Majlis (Event Date):*\n• *Tarikh Penghantaran / Pickup:*\n• *Alamat Penghantaran / Lokasi:*\n• *Item / Servis & Kuantiti:*\n• *Catatan / Tema / Permintaan Khas:*\n\nLepas dapat detail ni, kami terus buatkan quotation untuk anda! 💕`;
+      } else {
+        msg = `Hi! Thank you for reaching out to *${brand.name}* ✨\n\nTo prepare your official quotation, could you please share the following details?\n\n• *Full Name / Company Name:*\n• *Contact Number:*\n• *Event Date:*\n• *Delivery / Pickup Date:*\n• *Delivery Address / Venue:*\n• *Items / Services & Quantity:*\n• *Notes / Theme / Special Requests:*\n\nOnce we have these details, we'll send your quotation right over! 💕`;
+      }
+      copyTextFallback(msg, `Customer details request (${lang.toUpperCase()}) copied!`);
+    }
+
+    function copyWhatsAppSummary() {
+      const docType = appState.activeDocType;
+      const brand = appState.brandOverrides[appState.activeBrand];
+      const docNo = document.getElementById('input-doc-no').value;
+      const custName = document.getElementById('input-cust-name').value || 'Customer';
+      const eventDate = document.getElementById('input-event-date').value || '-';
+      const deliveryDate = document.getElementById('input-delivery-date').value || '-';
+      const totals = calculateTotals();
+      const depoPct = Math.round(totals.depoRate * 100);
+      const balPct = 100 - depoPct;
+
+      const itemLines = appState.items
+        .filter(i => i.desc.trim())
+        .map((i, idx) => `${idx + 1}. ${i.desc} (x${i.qty})${docType !== 'DELIVERY ORDER' ? ` — ${formatRM(i.qty * i.price)}` : ''}`)
+        .join('\n');
+
+      let msg = `Hi *${custName}*! ✨\nHere are your *${docType}* details from *${brand.name}*:\n\n`;
+      msg += `• *${docType} No.:* ${docNo}\n`;
+      msg += `• *Event Date:* ${eventDate}\n`;
+      msg += `• *Delivery / Pickup:* ${deliveryDate}\n\n`;
+      msg += `*Order Details:*\n${itemLines || '-'}\n\n`;
+
+      if (docType !== 'DELIVERY ORDER') {
+        msg += `• *Grand Total:* ${formatRM(totals.grandTotal)}\n`;
+        if (docType === 'QUOTATION') {
+          msg += `• *${depoPct}% Deposit to Confirm:* ${formatRM(totals.depositAmt)}\n`;
+          msg += `• *${balPct}% Remaining Balance:* ${formatRM(totals.balanceAmt)}\n\n`;
+          msg += `*Payment Details:*\n${document.getElementById('input-bank-name').value} — ${document.getElementById('input-bank-acc').value}\n(${document.getElementById('input-bank-holder').value})\n\nKindly share your payment receipt once deposited to lock your slot! 💕`;
+        } else if (docType === 'INVOICE') {
+          msg += `• *Amount Paid:* ${formatRM(totals.amountPaid)}\n`;
+          msg += `• *Outstanding Balance:* ${formatRM(totals.outstanding)}\n\n`;
+          msg += `*Payment Details:*\n${document.getElementById('input-bank-name').value} — ${document.getElementById('input-bank-acc').value}\n(${document.getElementById('input-bank-holder').value})\n\nThank you! 💕`;
+        } else if (docType === 'RECEIPT') {
+          msg += `• *Amount Paid:* ${formatRM(totals.amountPaid)}\n`;
+          msg += `• *Remaining Balance:* ${formatRM(totals.outstanding)}\n\n`;
+          msg += `Thank you for your payment! 💕`;
+        }
+      } else {
+        msg += `Your order is scheduled for handover/delivery. Thank you! 💕`;
+      }
+
+      copyTextFallback(msg, 'WhatsApp summary copied to clipboard!');
+    }
+
+    function toggleBackupModal(show) {
+      document.getElementById('backup-modal').classList.toggle('hidden', !show);
+    }
+
+    function exportBackupJson() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStamp = new Date().toISOString().split('T')[0];
+      a.href = url;
+      a.download = `Callas_Studio_Backup_${dateStamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON downloaded!');
+    }
+
+    function importBackupJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+          appState = {
+            ...appState,
+            ...parsed
+          };
+          saveState(true);
+          renderLogos();
+          syncSequenceInputsUI();
+          syncInventoryDropdown();
+          updateHistoryCount();
+          switchBrand(appState.activeBrand);
+          switchDocType(appState.activeDocType, false);
+          toggleBackupModal(false);
+          showToast('Backup restored & synced!');
+        } catch (err) {
+          showToast('Invalid backup file format');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function askConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('custom-confirm-modal');
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-message').textContent = message;
+      modal.classList.remove('hidden');
+
+      const btnOk = document.getElementById('confirm-modal-ok');
+      const btnCancel = document.getElementById('confirm-modal-cancel');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        btnOk.onclick = null;
+        btnCancel.onclick = null;
+      };
+
+      btnCancel.onclick = cleanup;
+      btnOk.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    // =========================================================================
+    // 11. UTILITIES & INITIALIZATION
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'bg-[#654A55] text-white text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-lg border border-[#B8798D] transition-all transform translate-y-0 opacity-100';
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      const todayIso = new Date().toISOString().split('T')[0];
+      document.getElementById('input-doc-date').value = todayIso;
+
+      renderLogos();
+      syncSequenceInputsUI();
+      syncInventoryDropdown();
+      updateHistoryCount();
+      switchBrand(appState.activeBrand);
+      switchDocType(appState.activeDocType, false);
+
+      // Auto-connect to pre-configured callas-design Supabase
+      await initSupabase();
+    });
+  </script>
+</body>
+</html>
