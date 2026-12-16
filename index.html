@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+html_content = r'''<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -75,11 +75,11 @@
       <div class="flex items-center bg-[#FCEEF2] p-1 rounded-2xl border border-[#E8C5D1]">
         <button type="button" id="btn-brand-littlethings" onclick="switchBrand('littlethings')"
           class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#B8798D] text-white shadow-xs">
-          littlethingsbycallas (60%)
+          littlethingsbycallas
         </button>
         <button type="button" id="btn-brand-callasdesign" onclick="switchBrand('callasdesign')"
           class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all text-[#654A55] hover:bg-white/60">
-          CALLAS DESIGN (50%)
+          CALLAS DESIGN
         </button>
       </div>
 
@@ -905,8 +905,7 @@
       },
       inventory: [...DEFAULT_INVENTORY],
       items: [
-        { id: 1, desc: 'Mirror Welcome Board (Custom Sticker + Easel Stand)', qty: 1, price: 150.00, remark: 'Complete set' },
-        { id: 2, desc: 'Custom Guestbook & Acrylic Sign', qty: 1, price: 65.00, remark: 'Checked' }
+        { id: 1, desc: 'Mirror Welcome Board (Custom Sticker + Easel Stand)', qty: 1, price: 150.00, remark: 'Complete set' }
       ],
       history: []
     };
@@ -1625,7 +1624,7 @@
           <th class="py-2 px-2 text-center w-10 border-r border-[#E5C9D3]">No.</th>
           <th class="py-2 px-3 text-left border-r border-[#E5C9D3]">Description / Item</th>
           <th class="py-2 px-2 text-center w-20 border-r border-[#E5C9D3]">Qty</th>
-          <th class="py-2 px-3 text-left w-44">Condition / Remarks</th>
+          <th class="py-2 px-3 text-left w-44 border-r border-[#E5C9D3]">Condition / Remarks</th>
           <th class="py-2 px-2 text-center w-14">Check</th>
         `;
       } else {
@@ -1638,34 +1637,36 @@
         `;
       }
 
-      const minRows = Math.max(8, appState.items.length);
+      // Dynamic rows: only render the actual items in the list (no empty filler rows)
+      const activeItems = appState.items.filter(item => item && (item.desc.trim() !== '' || Number(item.price) > 0));
+      const itemsToRender = activeItems.length > 0 ? activeItems : appState.items.slice(0, 1);
+
       let rowsHtml = '';
-      for (let i = 0; i < minRows; i++) {
-        const item = appState.items[i];
+      itemsToRender.forEach((item, i) => {
         const hasItem = item && (item.desc.trim() !== '' || Number(item.price) > 0);
         if (isDO) {
           rowsHtml += `
-            <tr class="h-7">
-              <td class="px-2 py-1 text-center text-[#654A55] border-r border-[#E5C9D3]">${i + 1}</td>
-              <td class="px-3 py-1 font-medium border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.desc) : ''}</td>
-              <td class="px-2 py-1 text-center border-r border-[#E5C9D3]">${hasItem ? item.qty : ''}</td>
-              <td class="px-3 py-1 text-[11px] text-[#8E6F7C] border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.remark || 'Good condition') : ''}</td>
-              <td class="px-2 py-1 text-center">${hasItem ? '☐' : ''}</td>
+            <tr class="h-8">
+              <td class="px-2 py-1.5 text-center text-[#654A55] border-r border-[#E5C9D3]">${i + 1}</td>
+              <td class="px-3 py-1.5 font-medium border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.desc) : '-'}</td>
+              <td class="px-2 py-1.5 text-center border-r border-[#E5C9D3]">${hasItem ? item.qty : '-'}</td>
+              <td class="px-3 py-1.5 text-[11px] text-[#8E6F7C] border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.remark || 'Good condition') : '-'}</td>
+              <td class="px-2 py-1.5 text-center">${hasItem ? '☐' : ''}</td>
             </tr>
           `;
         } else {
           const lineTotal = hasItem ? (Number(item.qty) || 0) * (Number(item.price) || 0) : 0;
           rowsHtml += `
-            <tr class="h-7">
-              <td class="px-2 py-1 text-center text-[#654A55] border-r border-[#E5C9D3]">${i + 1}</td>
-              <td class="px-3 py-1 font-medium border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.desc) : ''}</td>
-              <td class="px-2 py-1 text-center border-r border-[#E5C9D3]">${hasItem ? item.qty : ''}</td>
-              <td class="px-3 py-1 text-right border-r border-[#E5C9D3]">${hasItem ? formatRM(item.price) : ''}</td>
-              <td class="px-3 py-1 text-right font-medium text-[#654A55]">${hasItem ? formatRM(lineTotal) : ''}</td>
+            <tr class="h-8">
+              <td class="px-2 py-1.5 text-center text-[#654A55] border-r border-[#E5C9D3]">${i + 1}</td>
+              <td class="px-3 py-1.5 font-medium border-r border-[#E5C9D3]">${hasItem ? escapeHtml(item.desc) : '-'}</td>
+              <td class="px-2 py-1.5 text-center border-r border-[#E5C9D3]">${hasItem ? item.qty : '-'}</td>
+              <td class="px-3 py-1.5 text-right border-r border-[#E5C9D3]">${hasItem ? formatRM(item.price) : '-'}</td>
+              <td class="px-3 py-1.5 text-right font-medium text-[#654A55]">${hasItem ? formatRM(lineTotal) : '-'}</td>
             </tr>
           `;
         }
-      }
+      });
       tbody.innerHTML = rowsHtml;
 
       document.getElementById('prev-payment-summary-section').classList.toggle('hidden', isDO);
@@ -2145,4 +2146,9 @@
     });
   </script>
 </body>
-</html>
+</html>'''
+
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("Generated index.html successfully")
