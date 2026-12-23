@@ -1490,19 +1490,19 @@
             <div class="col-span-4">
               <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Qty</label>
               <input type="number" min="0" step="1" value="${item.qty}"
-                oninput="updateItemField(${idx}, 'qty', parseFloat(this.value) || 0)"
+                oninput="updateItemField(${idx}, 'qty', this.value === '' ? '' : (parseFloat(this.value) || 0))"
                 class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-white">
             </div>
             ${!isDO ? `
               <div class="col-span-4">
                 <label class="block text-[10px] text-[#8E6F7C] mb-0.5">Unit Price (RM)</label>
                 <input type="number" min="0" step="0.01" value="${item.price}"
-                  oninput="updateItemField(${idx}, 'price', parseFloat(this.value) || 0)"
+                  oninput="updateItemField(${idx}, 'price', this.value === '' ? '' : (parseFloat(this.value) || 0))"
                   class="w-full px-2.5 py-1.5 rounded-xl border border-[#E8C5D1] bg-white">
               </div>
               <div class="col-span-4 flex flex-col justify-end">
-                <div class="px-2.5 py-1.5 rounded-xl bg-[#FCEEF2] text-[#654A55] font-bold text-right truncate">
-                  ${formatRM((item.qty || 0) * (item.price || 0))}
+                <div id="item-line-total-${idx}" class="px-2.5 py-1.5 rounded-xl bg-[#FCEEF2] text-[#654A55] font-bold text-right truncate">
+                  ${formatRM((Number(item.qty) || 0) * (Number(item.price) || 0))}
                 </div>
               </div>
             ` : `
@@ -1535,7 +1535,12 @@
       if (!appState.items[idx]) return;
       appState.items[idx][field] = val;
       if (field === 'qty' || field === 'price') {
-        renderItemsEditor();
+        const totalEl = document.getElementById(`item-line-total-${idx}`);
+        if (totalEl) {
+          const q = Number(appState.items[idx].qty) || 0;
+          const p = Number(appState.items[idx].price) || 0;
+          totalEl.textContent = formatRM(q * p);
+        }
       }
       renderPreview();
     }
